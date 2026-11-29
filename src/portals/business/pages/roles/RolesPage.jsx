@@ -154,10 +154,13 @@ function RoleModal({ state, permissions, onClose, onSave }) {
                 return (
                   <button key={p.id} type="button" onClick={() => toggle(p.id)}
                     className={cn('flex items-center gap-2 rounded-lg px-3 py-2 text-left text-sm', on ? 'bg-brand-50 text-brand-800' : 'hover:bg-canvas')}>
-                    <span className={cn('flex h-4 w-4 items-center justify-center rounded border', on ? 'border-brand-700 bg-brand-700 text-white' : 'border-toggle-off')}>
+                    <span className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded border', on ? 'border-brand-700 bg-brand-700 text-white' : 'border-toggle-off')}>
                       {on && '✓'}
                     </span>
-                    <span className="font-mono text-xs">{p.key}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate">{p.description || p.key}</span>
+                      <span className="block font-mono text-[10px] text-muted">{p.key}</span>
+                    </span>
                   </button>
                 )
               })}

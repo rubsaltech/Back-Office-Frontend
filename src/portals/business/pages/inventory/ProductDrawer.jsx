@@ -63,6 +63,7 @@ const empty = {
   specs: [emptySpec()],
   hasVariants: false,
   taxInclusive: false, // product-level: whether the tax % is inside the price
+  trackInventory: true, // product-level: manage stock for this product
   // simple product (single default variant)
   defaultVariantId: null,
   sku: '', barcode: '', price: '', purchasedPrice: '', tax: '', discountTitle: '', discountAmount: '',
@@ -104,6 +105,7 @@ function fromProduct(p) {
     description: p.description ?? '',
     hasVariants: Boolean(p.hasVariants),
     taxInclusive: Boolean(def.taxInclusive),
+    trackInventory: def.trackInventory !== false,
     specs,
   }
 
@@ -168,6 +170,7 @@ function toPayload(form, isEdit, labelByName) {
         purchasedPrice: Number(form.purchasedPrice) || 0,
         taxRate: Number(form.tax) || 0,
         taxInclusive: form.taxInclusive,
+        trackInventory: form.trackInventory,
         discountTitle: form.discountTitle || null,
         discountAmount: Number(form.discountAmount) || 0,
         status: form.status,
@@ -191,6 +194,7 @@ function toPayload(form, isEdit, labelByName) {
         purchasedPrice: Number(box.purchasedPrice) || 0,
         taxRate: Number(box.tax) || 0,
         taxInclusive: form.taxInclusive,
+        trackInventory: form.trackInventory,
         discountTitle: box.discountTitle || null,
         discountAmount: Number(box.discountAmount) || 0,
         status: form.status,
@@ -362,6 +366,16 @@ export function ProductDrawer({ open, onClose, onSave, saving, product, categori
             </div>
             {labelError && <p className="text-xs text-danger">{labelError}</p>}
           </div>
+        </div>
+
+        {/* Track-inventory toggle (forced on for IMEI/unit-tracked products) */}
+        <div className="flex items-center justify-between rounded-xl border border-line bg-canvas px-4 py-3">
+          <div>
+            <p className="text-sm font-medium text-ink">{t('inventory.product_form.trackInventory')}</p>
+            <p className="text-xs text-muted">{isUnitTracked ? t('inventory.product_form.trackInventoryForced') : t('inventory.product_form.trackInventoryHint')}</p>
+          </div>
+          <Toggle checked={isUnitTracked ? true : form.trackInventory} className={isUnitTracked ? 'opacity-60' : ''}
+            onChange={isUnitTracked ? undefined : (v) => setForm((f) => ({ ...f, trackInventory: v }))} />
         </div>
 
         {/* Has-variants toggle */}

@@ -57,6 +57,7 @@ export default function InventoryPage() {
   const [adjust, setAdjust] = useState(null)
   const [movementsOf, setMovementsOf] = useState(null)
   const [unitsOf, setUnitsOf] = useState(null)
+  const [viewInv, setViewInv] = useState(null)
   const [csvOpen, setCsvOpen] = useState(false)
   const [confirm, setConfirm] = useState(null)
   const [lowStockOnly, setLowStockOnly] = useState(false)
@@ -109,22 +110,27 @@ export default function InventoryPage() {
       </span>
     ) },
     { key: 'sku', header: t('inventory.sku'), render: (r) => <span className="text-muted">{r.sku}</span> },
-    { key: 'onHand', header: t('inventory.availableQty'), render: (r) => number(r.onHand) },
-    { key: 'stock', header: t('inventory.stockStatus'), render: (r) => { const s = stockStatus(r); return <Badge tone={s.tone}>{t(`inventory.stock.${s.key}`)}</Badge> } },
+    { key: 'onHand', header: t('inventory.availableQty'), render: (r) => (r.trackInventory || r.trackingType === 'SERIAL') ? number(r.onHand) : <span className="text-muted">—</span> },
+    { key: 'stock', header: t('inventory.stockStatus'), render: (r) => {
+      if (!r.trackInventory && r.trackingType !== 'SERIAL') return <Badge tone="neutral">{t('inventory.notTracked')}</Badge>
+      const s = stockStatus(r); return <Badge tone={s.tone}>{t(`inventory.stock.${s.key}`)}</Badge>
+    } },
     { key: 'price', header: t('common.price'), render: (r) => money(r.price) },
     { key: 'quantitySold', header: t('inventory.quantitySold'), render: (r) => number(r.quantitySold) },
     { key: 'totalReceived', header: t('inventory.totalReceived'), render: (r) => number(r.totalReceived) },
     { key: 'actions', header: t('common.actions'), render: (r) => {
       const unitTracked = r.trackingType === 'SERIAL'
+      const tracked = r.trackInventory || unitTracked
       const label = r.productName + (!r.isDefault ? ` — ${r.variantName}` : '')
       return (
       <span className="flex items-center gap-3">
-        <button onClick={() => setReceive({ variantId: r.variantId, name: r.productName, variant: r.variantName, isDefault: r.isDefault, onHand: r.onHand, unitTracked })} className="text-success hover:opacity-80" title={t('inventory.receiveTitle')}><PackagePlus className="h-4 w-4" /></button>
-        {unitTracked ? (
+        <button onClick={() => setViewInv(r)} className="text-muted hover:text-ink" title={t('inventory.viewTitle')}><Eye className="h-4 w-4" /></button>
+        {tracked && <button onClick={() => setReceive({ variantId: r.variantId, name: r.productName, variant: r.variantName, isDefault: r.isDefault, onHand: r.onHand, unitTracked })} className="text-success hover:opacity-80" title={t('inventory.receiveTitle')}><PackagePlus className="h-4 w-4" /></button>}
+        {tracked && (unitTracked ? (
           <button onClick={() => setUnitsOf({ variantId: r.variantId, name: label })} className="text-brand-600 hover:text-brand-800" title={t('inventory.unitsTitle')}><Barcode className="h-4 w-4" /></button>
         ) : (
           <button onClick={() => setAdjust({ variantId: r.variantId, name: r.productName, onHand: r.onHand, newOnHand: String(r.onHand), reason: '' })} className="text-brand-600 hover:text-brand-800" title={t('inventory.adjustTitle')}><SlidersHorizontal className="h-4 w-4" /></button>
-        )}
+        ))}
         <button onClick={() => setMovementsOf({ variantId: r.variantId, name: r.productName })} className="text-muted hover:text-ink" title={t('inventory.movementsTitle')}><History className="h-4 w-4" /></button>
       </span>
       )
@@ -259,6 +265,8 @@ export default function InventoryPage() {
 
       <MovementsModal movementsOf={movementsOf} onClose={() => setMovementsOf(null)} />
       <UnitsModal unitsOf={unitsOf} onClose={() => setUnitsOf(null)} onToast={setToast} />
+      <InventoryViewModal row={viewInv} onClose={() => setViewInv(null)}
+        onMovements={(r) => { setViewInv(null); setMovementsOf({ variantId: r.variantId, name: r.productName }) }} />
 
       <ConfirmDialog
         open={!!confirm} onClose={() => setConfirm(null)} onConfirm={doDelete}
@@ -405,6 +413,56 @@ function MovementsModal({ movementsOf, onClose }) {
 }
 
 const UNIT_TONE = { IN_STOCK: 'success', SOLD: 'info', RETURNED: 'warning', DEFECTIVE: 'danger' }
+
+// Read-only detail of one inventory variant (stock figures + its pieces/IMEIs).
+function InventoryViewModal({ row, onClose, onMovements }) {
+  const { t } = useTranslation()
+  const unitTracked = row?.trackingType === 'SERIAL'
+  const { data: units = [], isLoading } = useGetVariantUnitsQuery(row?.variantId, { skip: !row || !unitTracked })
+  if (!row) return null
+  const s = stockStatus(row)
+  const title = row.productName + (!row.isDefault ? ` — ${attrText(row) || row.variantName}` : '')
+  const Row = ({ label, children }) => (
+    <div className="flex items-center justify-between border-b border-line/60 px-4 py-2.5 text-sm last:border-0">
+      <span className="text-muted">{label}</span><span className="font-medium text-ink">{children}</span>
+    </div>
+  )
+  return (
+    <Modal open={!!row} onClose={onClose} title={title} size="lg"
+      footer={<><Button variant="secondary" onClick={onClose}>{t('common.close')}</Button>
+        <Button onClick={() => onMovements(row)}><History className="h-4 w-4" /> {t('inventory.movementsTitle')}</Button></>}>
+      <div className="space-y-4">
+        <div className="rounded-xl border border-line">
+          <Row label={t('inventory.sku')}><span className="font-mono">{row.sku || '—'}</span></Row>
+          <Row label={t('common.price')}>{money(row.price)}</Row>
+          <Row label={t('inventory.stockStatus')}><Badge tone={s.tone}>{t(`inventory.stock.${s.key}`)}</Badge></Row>
+          <Row label={t('inventory.availableQty')}>{number(row.onHand)}</Row>
+          <Row label={t('inventory.quantitySold')}>{number(row.quantitySold)}</Row>
+          <Row label={t('inventory.totalReceived')}>{number(row.totalReceived)}</Row>
+          <Row label={t('inventory.product_form.lowStockThreshold')}>{number(row.lowStockThreshold)}</Row>
+        </div>
+
+        {unitTracked && (
+          <div>
+            <p className="mb-2 text-sm font-medium text-ink">{t('inventory.unitsTitle')}</p>
+            {isLoading ? <Loading /> : units.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{t('inventory.noUnits')}</p>
+            ) : (
+              <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+                {units.map((u) => (
+                  <li key={u.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <span className="min-w-0 truncate font-mono text-sm text-ink">{unitLabel(u)}</span>
+                    <Badge tone={UNIT_TONE[u.status] ?? 'neutral'}>{t(`inventory.unit.${u.status}`)}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
+  )
+}
 
 // A unit's identity line: its captured label values (IMEI1: … · Battery: 100%), else its serial.
 const unitLabel = (u) => {

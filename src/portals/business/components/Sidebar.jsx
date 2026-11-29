@@ -30,7 +30,7 @@ const nav = [
   { to: '/business', end: true, labelKey: 'nav.dashboard', icon: LayoutGrid, perm: 'dashboard.view' },
   { to: '/business/inventory', labelKey: 'nav.inventory', icon: Boxes, perm: 'product.view' },
   { to: '/business/services', labelKey: 'nav.services', icon: Wrench, perm: 'service.view' },
-  { to: '/business/service-tracking', labelKey: 'nav.serviceTracking', icon: ClipboardList, perm: 'service.view' },
+  { to: '/business/service-tracking', labelKey: 'nav.serviceTracking', icon: ClipboardList, perm: 'servicejob.view' },
   { to: '/business/customers', labelKey: 'nav.customers', icon: UserRound, perm: 'customer.view' },
   { to: '/business/employees', labelKey: 'nav.employees', icon: Users, perm: 'employee.view' },
   { to: '/business/roles', labelKey: 'nav.roles', icon: ShieldCheck, perm: 'role.view' },

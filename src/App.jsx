@@ -40,7 +40,7 @@ export default function App() {
           <Route index element={<RequirePerm perm="dashboard.view"><DashboardPage /></RequirePerm>} />
           <Route path="inventory" element={<RequirePerm perm="product.view"><InventoryPage /></RequirePerm>} />
           <Route path="services" element={<RequirePerm perm="service.view"><ServicesPage /></RequirePerm>} />
-          <Route path="service-tracking" element={<RequirePerm perm="service.view"><ServiceTrackingPage /></RequirePerm>} />
+          <Route path="service-tracking" element={<RequirePerm perm="servicejob.view"><ServiceTrackingPage /></RequirePerm>} />
           <Route path="customers" element={<RequirePerm perm="customer.view"><CustomersPage /></RequirePerm>} />
           <Route path="employees" element={<RequirePerm perm="employee.view"><EmployeesPage /></RequirePerm>} />
           <Route path="roles" element={<RequirePerm perm="role.view"><RolesPage /></RequirePerm>} />

@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, Minus, Plus, Trash2, Utensils, Wrench } from 'lucide-react'
+import { Search, Minus, Plus, Trash2, Utensils, Wrench, Smartphone } from 'lucide-react'
 import { cn } from '../../../../lib/cn'
 import { money } from '../../../../lib/format'
 import { Button } from '../../../../shared/ui'
@@ -47,6 +47,7 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
   const [priceEdit, setPriceEdit] = useState(null) // cart line whose price is being changed
   const [variantPick, setVariantPick] = useState(null) // product whose variant is being chosen
   const [unitPick, setUnitPick] = useState(null) // { product, variant } whose IMEIs are being picked
+  const [scanHit, setScanHit] = useState(null) // { unit, product, variant } found by typing/scanning an IMEI
 
   const { data: categories = [], isLoading: catLoading } = useGetAllCategoriesQuery()
   // Load the ENTIRE product catalogue in one request (MAX_INT page size) and
@@ -70,6 +71,33 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
       (categoryId == null || p.categoryId === categoryId) && (!q || matches(p)),
     )
   }, [products, categoryId, search])
+
+  // When the typed text matches no product by name/SKU/barcode, try it as an IMEI
+  // (debounced) and surface the matching phone as a result card to tap/add.
+  useEffect(() => {
+    const q = search.trim()
+    setScanHit(null)
+    if (q.length < 4 || visibleProducts.length > 0) return
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        const u = await lookupUnit(q).unwrap()
+        if (cancelled || !u) return
+        const p = products.find((pp) => (pp.variants ?? []).some((v) => v.id === u.variantId))
+        const v = p?.variants?.find((x) => x.id === u.variantId)
+        if (p && v) setScanHit({ unit: u, product: p, variant: v })
+      } catch { if (!cancelled) setScanHit(null) }
+    }, 350)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [search, visibleProducts.length, products, lookupUnit])
+
+  const addScanHit = () => {
+    const { unit, product, variant } = scanHit
+    if (unit.status !== 'IN_STOCK') { onToast({ type: 'error', message: t('pos.scan.notInStock') }); return }
+    if (lines.some((l) => (l.unitIds || []).includes(unit.id))) { onToast({ type: 'error', message: t('pos.scan.alreadyInCart') }); return }
+    addUnits(product, variant, [{ id: unit.id, serial: unit.serial }])
+    setSearch(''); setScanHit(null)
+  }
 
   const t3 = totals(lines, discount)
 
@@ -145,7 +173,8 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
       } else if (u) {
         onToast({ type: 'error', message: t('pos.scan.notInStock') }); return
       }
-    } catch { /* not a known barcode/IMEI — leave the text as a filter */ }
+    } catch { /* no unit with that code — fall through to the no-match notice */ }
+    onToast({ type: 'error', message: t('pos.scan.noMatch', { code: q }) })
   }
 
   // Tapping a product: variant products open a picker; simple products add directly.
@@ -291,8 +320,27 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
         {/* ---------------- Products ---------------- */}
         <div className="grid min-h-0 grid-cols-1">
             <div className="min-h-0 overflow-y-auto p-3 sm:p-4">
+              {scanHit && (
+                <button
+                  onClick={addScanHit}
+                  className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-brand-300 bg-brand-50 p-3 text-left transition hover:bg-brand-100 active:scale-[0.99]"
+                >
+                  <Smartphone className="h-6 w-6 shrink-0 text-brand-600" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-ink">
+                      {scanHit.product.name}{!scanHit.variant.isDefault ? ` · ${scanHit.variant.variantName}` : ''}
+                    </span>
+                    <span className="block truncate font-mono text-xs text-muted">{scanHit.unit.serial}</span>
+                  </span>
+                  <span className="shrink-0 text-sm font-medium">
+                    {scanHit.unit.status === 'IN_STOCK'
+                      ? <span className="text-brand-700">{t('pos.scan.addFound')}</span>
+                      : <span className="text-danger">{t('pos.scan.notInStock')}</span>}
+                  </span>
+                </button>
+              )}
               {visibleProducts.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted">{t('pos.builder.noProducts')}</p>
+                <p className="py-10 text-center text-sm text-muted">{scanHit ? '' : t('pos.builder.noProducts')}</p>
               ) : (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {visibleProducts.map((p) => (
