@@ -24,11 +24,25 @@ const capturesHtml = (it, cls = 'note') =>
     ? it.captures.map((u) => `<div class="${cls}">${esc(Object.entries(u).map(([k, v]) => `${k}: ${v}`).join(' · '))}</div>`).join('')
     : ''
 
-// A "Balance Due" line when the customer paid less than the total (credit sale).
+// Account lines on the receipt. For a customer with a running account, show the
+// previous balance (if any) and the new balance (khata style); for a walk-in,
+// just a "Balance Due" line when they underpaid.
 const balanceDueRow = (order, cls) => {
+  const row = (c, a, b) => `<div class="${c}"><span>${a}</span><span>${b}</span></div>`
   const paid = (order.payments ?? []).reduce((s, p) => s + Number(p.amount || 0), 0)
+  if (order.customerBalanceAfter != null) {
+    const nb = Number(order.customerBalanceAfter)
+    const prev = Math.round((nb - Number(order.total || 0) + paid) * 100) / 100
+    let out = ''
+    if (Math.abs(prev) > 0.001) {
+      out += row('row', prev > 0 ? 'Previous balance' : 'Previous advance', money(Math.abs(prev)))
+    }
+    const label = nb > 0.001 ? 'Balance due' : nb < -0.001 ? 'Advance / credit' : 'Settled up'
+    out += row(cls, label, money(Math.abs(nb)))
+    return out
+  }
   const bal = Number(order.total || 0) - paid
-  return bal > 0.001 ? `<div class="${cls}"><span>Balance Due</span><span>${money(bal)}</span></div>` : ''
+  return bal > 0.001 ? row(cls, 'Balance Due', money(bal)) : ''
 }
 
 // Built-in default texts (used when the store hasn't overridden them).

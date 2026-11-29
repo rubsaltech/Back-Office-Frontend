@@ -73,3 +73,17 @@ export function printTags({ product, variant, quantity }) {
   const n = Math.max(1, Math.min(500, Number(quantity) || 1))
   openPrintWindow(docHtml(Array.from({ length: n }, () => one).join('')))
 }
+
+/** Print one tag per physical unit (mobiles): barcode = the unit's IMEI/serial,
+ *  specs = the variant's attributes plus the unit's captured values. */
+export function printUnitTags({ product, variant, units }) {
+  const list = (units || []).filter((u) => u && (u.serial || Object.keys(u.attributes || {}).length))
+  if (!list.length) { alert('No units in stock to print.'); return }
+  const variantSpecs = tagSpecs(variant)
+  const html = list.map((u) => {
+    const unitSpecs = Object.entries(u.attributes || {}).filter(([k, v]) => k && String(v).trim())
+    const value = u.serial || (unitSpecs[0] ? unitSpecs[0][1] : '')
+    return labelHtml(product.name, [...variantSpecs, ...unitSpecs], barcodeSvg(value))
+  }).join('')
+  openPrintWindow(docHtml(html))
+}

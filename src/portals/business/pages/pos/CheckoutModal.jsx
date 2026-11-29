@@ -39,11 +39,15 @@ export function CheckoutModal({ open, total, devices = [], allowCod, onClose, on
   const { data: custData, isFetching } = useGetCustomersQuery({ query: q || undefined, size: 8 }, { skip: !open || mode !== 'search' })
   const results = custData?.content ?? []
 
+  const round2 = (x) => Math.round(x * 100) / 100
   const totalN = Number(total) || 0
-  const recv = Math.max(0, Math.min(totalN, Number(received) || 0))
-  const balance = totalN - recv
-  const hasBalance = balance > 0.001
-  const needsCustomer = hasBalance && !customer
+  const prev = customer ? (Number(customer.balance) || 0) : 0 // >0 = owes, <0 = advance
+  // Customer: may pay up to (purchase + what they owe) to clear previous dues.
+  // Walk-in: capped at the total (any shortfall needs an account to carry it).
+  const maxReceivable = customer ? totalN + Math.max(0, prev) : totalN
+  const recv = Math.max(0, Math.min(maxReceivable, Number(received) || 0))
+  const newBalance = customer ? round2(prev + totalN - recv) : round2(totalN - recv)
+  const needsCustomer = !customer && newBalance > 0.001 // a walk-in can't owe
   const cardOk = method !== 'CARD' || !!deviceId
   const canConfirm = cardOk && !needsCustomer
 
@@ -53,13 +57,13 @@ export function CheckoutModal({ open, total, devices = [], allowCod, onClose, on
     ...(allowCod ? [{ value: 'COD', label: t('pos.payment.cod'), icon: Truck }] : []),
   ]
 
-  const pick = (c) => { setCustomer({ id: c.id, name: c.name, phone: c.phone }); setMode('none') }
+  const pick = (c) => { setCustomer({ id: c.id, name: c.name, phone: c.phone, balance: c.balance }); setMode('none') }
   const createAndPick = async () => {
     if (!newC.name.trim()) return
     setCreating(true)
     try {
       const c = await createCustomer({ name: newC.name.trim(), phone: newC.phone.trim() || null }).unwrap()
-      setCustomer({ id: c.id, name: c.name, phone: c.phone }); setMode('none'); setNewC({ name: '', phone: '' })
+      setCustomer({ id: c.id, name: c.name, phone: c.phone, balance: c.balance ?? 0 }); setMode('none'); setNewC({ name: '', phone: '' })
     } catch (e) { onToast?.({ type: 'error', message: apiErrorMessage(e) }) }
     finally { setCreating(false) }
   }
@@ -155,16 +159,31 @@ export function CheckoutModal({ open, total, devices = [], allowCod, onClose, on
 
         {/* Amount received + balance */}
         <div className="rounded-xl bg-brand-50/60 p-4">
-          <div className="mb-2 flex items-center justify-between text-sm"><span className="text-muted">{t('pos.checkout.total')}</span><span className="font-semibold text-ink">{money(totalN)}</span></div>
-          <Field label={t('pos.checkout.received')}>
-            <Input type="number" min="0" step="0.01" value={received} onChange={(e) => setReceived(e.target.value)} />
-          </Field>
-          <div className="mt-2 flex items-center justify-between text-sm">
-            <span className="text-muted">{t('pos.checkout.balance')}</span>
-            <span className={hasBalance ? 'font-bold text-danger' : 'font-bold text-success'}>{money(balance)}</span>
+          <div className="flex items-center justify-between text-sm"><span className="text-muted">{t('pos.checkout.thisPurchase')}</span><span className="font-semibold text-ink">{money(totalN)}</span></div>
+          {customer && prev > 0.001 && (
+            <div className="mt-1 flex items-center justify-between text-sm">
+              <span className="flex items-center gap-2 text-muted">{t('pos.checkout.previousBalance')}
+                <button onClick={() => setReceived(String(round2(totalN + prev)))} className="rounded-md border border-brand-300 px-2 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50">{t('pos.checkout.alsoCollect')}</button>
+              </span>
+              <span className="font-medium text-danger">{money(prev)}</span>
+            </div>
+          )}
+          {customer && prev < -0.001 && (
+            <div className="mt-1 flex items-center justify-between text-sm"><span className="text-muted">{t('pos.checkout.advance')}</span><span className="font-medium text-success">{money(-prev)}</span></div>
+          )}
+          <div className="mt-3">
+            <Field label={t('pos.checkout.received')}>
+              <Input type="number" min="0" step="0.01" value={received} onChange={(e) => setReceived(e.target.value)} />
+            </Field>
+          </div>
+          <div className="mt-2 flex items-center justify-between border-t border-line/60 pt-2 text-sm">
+            <span className="text-muted">{customer ? t('pos.checkout.newBalance') : t('pos.checkout.balance')}</span>
+            <span className={newBalance > 0.001 ? 'font-bold text-danger' : newBalance < -0.001 ? 'font-bold text-success' : 'font-bold text-ink'}>
+              {newBalance < -0.001 ? t('pos.checkout.advanceAmt', { amount: money(-newBalance) }) : money(Math.max(0, newBalance))}
+            </span>
           </div>
           {needsCustomer && <p className="mt-2 text-xs text-danger">{t('pos.checkout.balanceNeedsCustomer')}</p>}
-          {hasBalance && customer && <p className="mt-2 text-xs text-muted">{t('pos.checkout.balanceToLedger', { name: customer.name })}</p>}
+          {customer && newBalance > 0.001 && <p className="mt-2 text-xs text-muted">{t('pos.checkout.owesAfter', { name: customer.name, amount: money(newBalance) })}</p>}
         </div>
       </div>
     </PosModal>

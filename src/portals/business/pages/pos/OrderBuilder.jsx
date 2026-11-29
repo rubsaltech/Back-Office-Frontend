@@ -7,6 +7,7 @@ import { Button } from '../../../../shared/ui'
 import { Loading, ErrorState } from '../../../../shared/States'
 import {
   useGetAllCategoriesQuery, useGetProductsQuery, useGetPaymentDevicesQuery, useCreateOrderMutation,
+  useLazyLookupUnitQuery,
 } from '../../../../store/api'
 import { apiErrorMessage } from '../../../../lib/apiError'
 import { makeLine, lineTotal, totals, toOrderPayload, isOverridden, defaultVariant } from './cart'
@@ -53,6 +54,7 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
   const productsQ = useGetProductsQuery({ size: ALL_PRODUCTS })
   const { data: devices = [] } = useGetPaymentDevicesQuery()
   const [createOrder, { isLoading: placing }] = useCreateOrderMutation()
+  const [lookupUnit] = useLazyLookupUnitQuery()
 
   const products = productsQ.data?.content ?? []
 
@@ -119,6 +121,33 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
     onToast({ type: 'success', message: t('pos.toasts.itemAdded') })
   }
 
+  // Resolve a scanned/typed code (on Enter): an exact variant/product barcode or
+  // SKU adds that item; otherwise try it as an IMEI → add that exact piece.
+  const onScan = async () => {
+    const q = search.trim()
+    if (!q) return
+    for (const p of products) {
+      const v = (p.variants ?? []).find((x) => (x.barcode && x.barcode === q) || (x.sku && x.sku === q))
+      if (v && v.trackingType !== 'SERIAL') { addVariant(p, v); setSearch(''); return }
+      if (p.barcode === q || p.sku === q) { addVariant(p, defaultVariant(p)); setSearch(''); return }
+    }
+    try {
+      const u = await lookupUnit(q).unwrap()
+      if (u && u.status === 'IN_STOCK') {
+        const p = products.find((pp) => (pp.variants ?? []).some((v) => v.id === u.variantId))
+        const v = p?.variants?.find((x) => x.id === u.variantId)
+        if (p && v) {
+          if (lines.some((l) => (l.unitIds || []).includes(u.id))) {
+            onToast({ type: 'error', message: t('pos.scan.alreadyInCart') }); setSearch(''); return
+          }
+          addUnits(p, v, [{ id: u.id, serial: u.serial }]); setSearch(''); return
+        }
+      } else if (u) {
+        onToast({ type: 'error', message: t('pos.scan.notInStock') }); return
+      }
+    } catch { /* not a known barcode/IMEI — leave the text as a filter */ }
+  }
+
   // Tapping a product: variant products open a picker; simple products add directly.
   const addProduct = (p) => {
     const vs = p.variants ?? []
@@ -163,7 +192,8 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
             value={search} onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('pos.builder.search')}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onScan() } }}
+            placeholder={t('pos.builder.searchScan')}
             className="h-11 w-full rounded-xl border border-line bg-canvas pl-10 pr-3 text-sm placeholder:text-muted focus:border-brand-400 focus:bg-white focus:outline-none"
           />
         </div>

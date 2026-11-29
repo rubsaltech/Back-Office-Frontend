@@ -62,6 +62,7 @@ const empty = {
   // specifications (key from labels, value typed) — shared base for all variants
   specs: [emptySpec()],
   hasVariants: false,
+  taxInclusive: false, // product-level: whether the tax % is inside the price
   // simple product (single default variant)
   defaultVariantId: null,
   sku: '', barcode: '', price: '', purchasedPrice: '', tax: '', discountTitle: '', discountAmount: '',
@@ -102,6 +103,7 @@ function fromProduct(p) {
     status: p.status ?? 'ACTIVE',
     description: p.description ?? '',
     hasVariants: Boolean(p.hasVariants),
+    taxInclusive: Boolean(def.taxInclusive),
     specs,
   }
 
@@ -113,7 +115,7 @@ function fromProduct(p) {
         attrs: { ...(v.attributes || {}) },
         sku: v.sku ?? '', barcode: v.barcode ?? '',
         price: v.price ?? '', purchasedPrice: v.purchasedPrice ?? '',
-        tax: v.taxAmount ?? '', discountTitle: v.discountTitle ?? '', discountAmount: v.discountAmount ?? '',
+        tax: v.taxRate ?? '', discountTitle: v.discountTitle ?? '', discountAmount: v.discountAmount ?? '',
       })),
     }
   }
@@ -122,7 +124,7 @@ function fromProduct(p) {
     defaultVariantId: def.id ?? null,
     sku: def.sku ?? '', barcode: def.barcode ?? '',
     price: def.price ?? '', purchasedPrice: def.purchasedPrice ?? '',
-    tax: def.taxAmount ?? '', discountTitle: def.discountTitle ?? '', discountAmount: def.discountAmount ?? '',
+    tax: def.taxRate ?? '', discountTitle: def.discountTitle ?? '', discountAmount: def.discountAmount ?? '',
   }
 }
 
@@ -136,13 +138,14 @@ function toPayload(form, isEdit, labelByName) {
     .map((k) => labelByName.get(k))
     .filter((l) => l && l.id)
     .map((l) => ({ labelId: l.id, name: l.name, type: l.type, values: [] }))
+  const unitTracked = captureKeys.length > 0 // IMEI products: barcode is per-piece
   const hasVariants = form.hasVariants
   const productSku = hasVariants ? (form.variants[0]?.sku || form.name) : form.sku
 
   const common = {
     name: form.name,
     sku: productSku,
-    barcode: hasVariants ? null : (form.barcode || null),
+    barcode: hasVariants || unitTracked ? null : (form.barcode || null),
     categoryId: form.categoryId ? Number(form.categoryId) : null,
     status: form.status,
     taxAmount: 0, discountTitle: null, discountAmount: 0, // product-level deprecated; per-variant now
@@ -160,10 +163,11 @@ function toPayload(form, isEdit, labelByName) {
         isDefault: true,
         attributes: specsToAttrs(baseSpecs),
         sku: form.sku,
-        barcode: form.barcode || null,
+        barcode: unitTracked ? null : (form.barcode || null),
         price: Number(form.price) || 0,
         purchasedPrice: Number(form.purchasedPrice) || 0,
-        taxAmount: Number(form.tax) || 0,
+        taxRate: Number(form.tax) || 0,
+        taxInclusive: form.taxInclusive,
         discountTitle: form.discountTitle || null,
         discountAmount: Number(form.discountAmount) || 0,
         status: form.status,
@@ -182,10 +186,11 @@ function toPayload(form, isEdit, labelByName) {
         isDefault: i === 0,
         attributes,
         sku: box.sku,
-        barcode: box.barcode || null,
+        barcode: unitTracked ? null : (box.barcode || null),
         price: Number(box.price) || 0,
         purchasedPrice: Number(box.purchasedPrice) || 0,
-        taxAmount: Number(box.tax) || 0,
+        taxRate: Number(box.tax) || 0,
+        taxInclusive: form.taxInclusive,
         discountTitle: box.discountTitle || null,
         discountAmount: Number(box.discountAmount) || 0,
         status: form.status,
@@ -265,12 +270,27 @@ export function ProductDrawer({ open, onClose, onSave, saving, product, categori
   const addBox = () => setForm((f) => ({ ...f, variants: [...f.variants, newBox(f.specs.filter((s) => s.key))] }))
 
   const isCaptureKey = (key) => Boolean(labelByName.get(key)?.captureAtStockIn)
+  // A product with any capture-at-stock-in (IMEI) label is unit-tracked: each
+  // piece carries its own IMEI barcode set at stock-in, so the variant-level
+  // barcode field is hidden.
+  const isUnitTracked = form.specs.some((s) => s.key && isCaptureKey(s.key))
   // Catalog specs (fixed values) drive variant attributes; capture-at-stock-in
   // specs (IMEI1, battery health…) are filled per unit at stock-in, so they're
   // excluded from the variant boxes.
   const baseSpecs = form.specs.filter((s) => s.key && !isCaptureKey(s.key))
   const skusOk = form.hasVariants ? form.variants.every((b) => b.sku.trim()) : form.sku.trim()
   const canSave = form.name.trim() && skusOk && (form.hasVariants ? form.variants.length > 0 : true)
+
+  // Product-level tax mode: whether the tax % is already inside the price.
+  const taxModeRow = (
+    <div className="flex items-center justify-between rounded-xl border border-line bg-canvas px-3 py-2.5">
+      <div>
+        <p className="text-sm font-medium text-ink">{t('inventory.product_form.taxInclusive')}</p>
+        <p className="text-xs text-muted">{form.taxInclusive ? t('inventory.product_form.taxInclusiveOn') : t('inventory.product_form.taxInclusiveOff')}</p>
+      </div>
+      <Toggle checked={form.taxInclusive} onChange={(v) => setForm((f) => ({ ...f, taxInclusive: v }))} />
+    </div>
+  )
 
   return (
     <Drawer
@@ -355,27 +375,35 @@ export function ProductDrawer({ open, onClose, onSave, saving, product, categori
 
         {!form.hasVariants ? (
           /* Simple product */
+          <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <Field label={t('inventory.sku')} required><Input value={form.sku} onChange={set('sku')} /></Field>
-            <Field label={t('inventory.product_form.barcode')}>
-              <div className="flex gap-2">
-                <div className="min-w-0 flex-1"><Input value={form.barcode} onChange={set('barcode')} /></div>
-                <button type="button" title={t('inventory.product_form.generateBarcode')} onClick={genSimpleBarcode} disabled={genBc}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-brand-700 hover:bg-brand-50 disabled:opacity-50">
-                  <Barcode className="h-4 w-4" />
-                </button>
-              </div>
-            </Field>
+            {isUnitTracked ? (
+              <div className="flex items-end"><p className="pb-3 text-xs text-muted">{t('inventory.product_form.imeiIsBarcode')}</p></div>
+            ) : (
+              <Field label={t('inventory.product_form.barcode')}>
+                <div className="flex gap-2">
+                  <div className="min-w-0 flex-1"><Input value={form.barcode} onChange={set('barcode')} /></div>
+                  <button type="button" title={t('inventory.product_form.generateBarcode')} onClick={genSimpleBarcode} disabled={genBc}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-brand-700 hover:bg-brand-50 disabled:opacity-50">
+                    <Barcode className="h-4 w-4" />
+                  </button>
+                </div>
+              </Field>
+            )}
             <Field label={t('inventory.product_form.price')} required><Input type="number" step="0.01" placeholder="0.00" value={form.price} onChange={set('price')} /></Field>
             <Field label={t('inventory.product_form.purchasedPrice')}><Input type="number" step="0.01" placeholder="0.00" value={form.purchasedPrice} onChange={set('purchasedPrice')} /></Field>
-            <Field label={t('inventory.product_form.tax')}><Input type="number" step="0.01" placeholder="0.00" value={form.tax} onChange={set('tax')} /></Field>
+            <Field label={t('inventory.product_form.taxPercent')}><Input type="number" step="0.001" placeholder="0" value={form.tax} onChange={set('tax')} /></Field>
             <div />
             <Field label={t('inventory.product_form.discountTitle')}><Input value={form.discountTitle} onChange={set('discountTitle')} /></Field>
             <Field label={t('inventory.product_form.discountAmount')}><Input type="number" step="0.01" placeholder="0.00" value={form.discountAmount} onChange={set('discountAmount')} /></Field>
           </div>
+          {taxModeRow}
+          </div>
         ) : (
           /* Variant product */
           <div className="space-y-4">
+            {taxModeRow}
             <Field label={t('inventory.product_form.howManyVariants')} className="w-44">
               <Input type="number" min="0" max="50" value={form.variants.length ? String(form.variants.length) : ''} onChange={(e) => setVariantCount(e.target.value)} />
             </Field>
@@ -403,6 +431,7 @@ export function ProductDrawer({ open, onClose, onSave, saving, product, categori
 
                 <div className="grid grid-cols-2 gap-2">
                   <Field label={t('inventory.sku')} required><Input value={box.sku} onChange={(e) => setBox(i, 'sku', e.target.value)} /></Field>
+                  {!isUnitTracked && (
                   <Field label={t('inventory.product_form.barcode')}>
                     <div className="flex gap-2">
                       <div className="min-w-0 flex-1"><Input value={box.barcode} onChange={(e) => setBox(i, 'barcode', e.target.value)} /></div>
@@ -412,9 +441,10 @@ export function ProductDrawer({ open, onClose, onSave, saving, product, categori
                       </button>
                     </div>
                   </Field>
+                  )}
                   <Field label={t('inventory.product_form.price')}><Input type="number" step="0.01" value={box.price} onChange={(e) => setBox(i, 'price', e.target.value)} /></Field>
                   <Field label={t('inventory.product_form.purchasedPrice')}><Input type="number" step="0.01" value={box.purchasedPrice} onChange={(e) => setBox(i, 'purchasedPrice', e.target.value)} /></Field>
-                  <Field label={t('inventory.product_form.tax')}><Input type="number" step="0.01" value={box.tax} onChange={(e) => setBox(i, 'tax', e.target.value)} /></Field>
+                  <Field label={t('inventory.product_form.taxPercent')}><Input type="number" step="0.001" value={box.tax} onChange={(e) => setBox(i, 'tax', e.target.value)} /></Field>
                   {!box.isNew && <Field label={t('inventory.availableQty')} hint={t('inventory.product_form.stockManagedHint')}><Input value={box.onHand ?? 0} disabled /></Field>}
                   <Field label={t('inventory.product_form.discountTitle')}><Input value={box.discountTitle} onChange={(e) => setBox(i, 'discountTitle', e.target.value)} /></Field>
                   <Field label={t('inventory.product_form.discountAmount')}><Input type="number" step="0.01" value={box.discountAmount} onChange={(e) => setBox(i, 'discountAmount', e.target.value)} /></Field>

@@ -33,7 +33,8 @@ export function makeLine({ product, variant, seatNumber, quantity, specialInstru
     variantName: v && !v.isDefault ? v.variantName : null,
     basePrice: num(v?.price),
     overridePrice: null, // manual per-line price; null = use basePrice
-    taxAmount: num(v?.taxAmount), // tax is per-variant now
+    taxRate: num(v?.taxRate), // per-variant tax %, applied at totals time
+    taxInclusive: Boolean(v?.taxInclusive),
     serial,
     unitIds: serial ? units.map((u) => u.id) : null,
     serials: serial ? units.map((u) => u.serial) : null,
@@ -51,10 +52,27 @@ export function defaultVariant(product) {
   return vs.find((v) => v.isDefault) ?? vs[0] ?? null
 }
 
-/** Order totals, mirroring the backend computation so the preview matches. */
+const round2 = (n) => Math.round(n * 100) / 100
+
+/** Order totals, mirroring the backend computation so the preview matches.
+ *  Each line's gross is what the customer pays for it. For an INCLUSIVE line the
+ *  tax is inside that gross (net = gross/(1+rate%)); for EXCLUSIVE the tax is
+ *  added on top. Total = net subtotal + tax − discount. */
 export function totals(lines, discount) {
-  const subtotal = lines.reduce((s, l) => s + lineTotal(l), 0)
-  const taxTotal = lines.reduce((s, l) => s + num(l.taxAmount) * (l.quantity || 1), 0)
+  let subtotal = 0 // net (pre-tax)
+  let taxTotal = 0
+  lines.forEach((l) => {
+    const gross = lineTotal(l)
+    const rate = num(l.taxRate)
+    if (l.taxInclusive) {
+      const net = rate > 0 ? round2((gross * 100) / (100 + rate)) : gross
+      subtotal += net
+      taxTotal += round2(gross - net)
+    } else {
+      subtotal += gross
+      taxTotal += round2((gross * rate) / 100)
+    }
+  })
   let discountTotal = 0
   if (discount && num(discount.value) > 0) {
     discountTotal =
