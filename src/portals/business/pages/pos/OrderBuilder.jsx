@@ -94,8 +94,8 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
   const addScanHit = () => {
     const { unit, product, variant } = scanHit
     if (unit.status !== 'IN_STOCK') { onToast({ type: 'error', message: t('pos.scan.notInStock') }); return }
-    if (lines.some((l) => (l.unitIds || []).includes(unit.id))) { onToast({ type: 'error', message: t('pos.scan.alreadyInCart') }); return }
-    addUnits(product, variant, [{ id: unit.id, serial: unit.serial }])
+    if (lines.some((l) => (l.unitIds || []).includes(unit.unitId))) { onToast({ type: 'error', message: t('pos.scan.alreadyInCart') }); return }
+    addUnits(product, variant, [{ id: unit.unitId, serial: unit.serial }])
     setSearch(''); setScanHit(null)
   }
 
@@ -165,10 +165,10 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
         const p = products.find((pp) => (pp.variants ?? []).some((v) => v.id === u.variantId))
         const v = p?.variants?.find((x) => x.id === u.variantId)
         if (p && v) {
-          if (lines.some((l) => (l.unitIds || []).includes(u.id))) {
+          if (lines.some((l) => (l.unitIds || []).includes(u.unitId))) {
             onToast({ type: 'error', message: t('pos.scan.alreadyInCart') }); setSearch(''); return
           }
-          addUnits(p, v, [{ id: u.id, serial: u.serial }]); setSearch(''); return
+          addUnits(p, v, [{ id: u.unitId, serial: u.serial }]); setSearch(''); return
         }
       } else if (u) {
         onToast({ type: 'error', message: t('pos.scan.notInStock') }); return

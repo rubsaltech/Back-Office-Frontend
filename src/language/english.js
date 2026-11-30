@@ -50,7 +50,7 @@ export default {
     print: 'Print',
     willPrint: '{{count}} tag(s) will print',
     noCode: 'This item has no barcode or SKU to print.',
-    perPieceHint: 'One tag per piece — {{count}} in stock, each with its own IMEI barcode.',
+    perPieceHint: 'One tag per piece — {{count}} in stock, each with its own barcode.',
     noUnits: 'No pieces in stock to tag. Receive stock first.',
     empty: 'No products to tag yet.',
   },
@@ -403,7 +403,7 @@ export default {
       noLabelMatch: 'No labels found.',
       createLabel: 'Create label',
       generateBarcode: 'Generate barcode',
-      imeiIsBarcode: 'Each piece uses its IMEI as the barcode (entered at stock-in).',
+      imeiIsBarcode: 'Each piece gets its own barcode at stock-in (its IMEI is stored and printed with it).',
       value: 'Value',
       addSpec: 'Add specification',
       howManyVariants: 'How many variants?',
@@ -799,7 +799,7 @@ export default {
     scan: {
       alreadyInCart: 'That piece is already in the cart.',
       notInStock: 'That piece is not in stock.',
-      noMatch: 'No product or IMEI matches “{{code}}”.',
+      noMatch: 'No product matches “{{code}}”.',
       addFound: 'Tap to add',
     },
     checkout: {
@@ -869,7 +869,7 @@ export default {
     },
     builder: {
       search: 'Search name, SKU or barcode…',
-      searchScan: 'Search, or scan a barcode / IMEI…',
+      searchScan: 'Search, or scan a barcode…',
       noItems: 'No items\nselected yet!',
       includingTax: 'Including Tax:',
       total: 'Total:',

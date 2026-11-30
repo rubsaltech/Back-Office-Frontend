@@ -201,7 +201,7 @@ export default function InventoryPage() {
 
       <Card className="p-5">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <SearchInput value={query} onChange={onSearch} placeholder={t('common.search')} className="w-full sm:w-72" virtualKeyboard />
+          <SearchInput value={query} onChange={onSearch} placeholder={t('common.search')} className="w-full sm:w-72" />
           <div className="flex flex-wrap items-center gap-3">
             {tab === 'inventory' && (
               <label className="flex items-center gap-2 text-sm text-muted">
@@ -434,6 +434,7 @@ function InventoryViewModal({ row, onClose, onMovements }) {
       <div className="space-y-4">
         <div className="rounded-xl border border-line">
           <Row label={t('inventory.sku')}><span className="font-mono">{row.sku || '—'}</span></Row>
+          {!unitTracked && <Row label={t('inventory.product_form.barcode')}><span className="font-mono">{row.barcode || '—'}</span></Row>}
           <Row label={t('common.price')}>{money(row.price)}</Row>
           <Row label={t('inventory.stockStatus')}><Badge tone={s.tone}>{t(`inventory.stock.${s.key}`)}</Badge></Row>
           <Row label={t('inventory.availableQty')}>{number(row.onHand)}</Row>
@@ -451,7 +452,10 @@ function InventoryViewModal({ row, onClose, onMovements }) {
               <ul className="max-h-60 divide-y divide-line overflow-y-auto rounded-xl border border-line">
                 {units.map((u) => (
                   <li key={u.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                    <span className="min-w-0 truncate font-mono text-sm text-ink">{unitLabel(u)}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-mono text-sm text-ink">{u.barcode || '—'}</span>
+                      <span className="block truncate text-xs text-muted">{unitLabel(u)}</span>
+                    </span>
                     <Badge tone={UNIT_TONE[u.status] ?? 'neutral'}>{t(`inventory.unit.${u.status}`)}</Badge>
                   </li>
                 ))}

@@ -161,7 +161,7 @@ export const api = createApi({
       query: (variantId) => `/inventory/variants/${variantId}/capture-labels`,
     }),
     lookupUnit: build.query({
-      query: (serial) => ({ url: '/inventory/units/lookup', params: { serial } }),
+      query: (barcode) => ({ url: '/inventory/units/lookup', params: { barcode } }),
     }),
     receiveStock: build.mutation({
       query: ({ variantId, quantity, units, reason }) => ({ url: `/inventory/variants/${variantId}/receive`, method: 'POST', body: { quantity, units, reason } }),

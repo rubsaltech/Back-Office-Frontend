@@ -50,7 +50,7 @@ export default {
     print: 'Imprimir',
     willPrint: 'Se imprimirán {{count}} etiqueta(s)',
     noCode: 'Este artículo no tiene código de barras ni SKU para imprimir.',
-    perPieceHint: 'Una etiqueta por pieza — {{count}} en stock, cada una con su propio código IMEI.',
+    perPieceHint: 'Una etiqueta por pieza — {{count}} en stock, cada una con su propio código de barras.',
     noUnits: 'No hay piezas en stock para etiquetar. Recibe stock primero.',
     empty: 'Aún no hay productos para etiquetar.',
   },
@@ -403,7 +403,7 @@ export default {
       noLabelMatch: 'No se encontraron etiquetas.',
       createLabel: 'Crear etiqueta',
       generateBarcode: 'Generar código de barras',
-      imeiIsBarcode: 'Cada pieza usa su IMEI como código de barras (ingresado al recibir stock).',
+      imeiIsBarcode: 'Cada pieza obtiene su propio código de barras al recibir stock (su IMEI se guarda e imprime con ella).',
       value: 'Valor',
       addSpec: 'Añadir especificación',
       howManyVariants: '¿Cuántas variantes?',
@@ -798,7 +798,7 @@ export default {
     scan: {
       alreadyInCart: 'Esa pieza ya está en el carrito.',
       notInStock: 'Esa pieza no está en stock.',
-      noMatch: 'Ningún producto o IMEI coincide con «{{code}}».',
+      noMatch: 'Ningún producto coincide con «{{code}}».',
       addFound: 'Toca para agregar',
     },
     checkout: {
@@ -868,7 +868,7 @@ export default {
     },
     builder: {
       search: 'Buscar nombre, SKU o código…',
-      searchScan: 'Busca, o escanea un código / IMEI…',
+      searchScan: 'Busca, o escanea un código de barras…',
       noItems: '¡No hay artículos\nseleccionados!',
       includingTax: 'Impuesto Incluido:',
       total: 'Total:',
