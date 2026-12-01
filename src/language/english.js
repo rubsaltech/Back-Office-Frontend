@@ -799,7 +799,7 @@ export default {
     scan: {
       alreadyInCart: 'That piece is already in the cart.',
       notInStock: 'That piece is not in stock.',
-      noMatch: 'No product matches “{{code}}”.',
+      noMatch: 'No product, barcode or IMEI matches “{{code}}”.',
       addFound: 'Tap to add',
     },
     checkout: {
@@ -869,7 +869,7 @@ export default {
     },
     builder: {
       search: 'Search name, SKU or barcode…',
-      searchScan: 'Search, or scan a barcode…',
+      searchScan: 'Search, or scan a barcode / IMEI…',
       noItems: 'No items\nselected yet!',
       includingTax: 'Including Tax:',
       total: 'Total:',

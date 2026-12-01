@@ -798,7 +798,7 @@ export default {
     scan: {
       alreadyInCart: 'Esa pieza ya está en el carrito.',
       notInStock: 'Esa pieza no está en stock.',
-      noMatch: 'Ningún producto coincide con «{{code}}».',
+      noMatch: 'Ningún producto, código o IMEI coincide con «{{code}}».',
       addFound: 'Toca para agregar',
     },
     checkout: {
@@ -868,7 +868,7 @@ export default {
     },
     builder: {
       search: 'Buscar nombre, SKU o código…',
-      searchScan: 'Busca, o escanea un código de barras…',
+      searchScan: 'Busca, o escanea un código de barras / IMEI…',
       noItems: '¡No hay artículos\nseleccionados!',
       includingTax: 'Impuesto Incluido:',
       total: 'Total:',
