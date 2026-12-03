@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
 import { Printer, Receipt } from 'lucide-react'
 import { money } from '../../../../lib/format'
+import { cn } from '../../../../lib/cn'
 import { Button } from '../../../../shared/ui'
 import { Loading, ErrorState } from '../../../../shared/States'
 import { PosModal } from './PosOverlay'
@@ -11,7 +13,8 @@ import { selectActiveStoreId } from '../../../../store/storeSlice'
 import { selectCurrentUser } from '../../../../store/authSlice'
 
 export function InvoiceModal({ orderId, open, onClose }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [printLang, setPrintLang] = useState(i18n.language?.startsWith('es') ? 'es' : 'en')
   const { data: order, isLoading, isError, error } = useGetOrderQuery(orderId, { skip: !open || !orderId })
 
   const { data: stores = [] } = useGetStoresQuery()
@@ -27,6 +30,7 @@ export function InvoiceModal({ orderId, open, onClose }) {
     email: activeStore?.email,
     businessName: user?.name,
     config,
+    lang: printLang,
   }
   const doPrint = (format) => printReceipt(order, format, printCtx)
 
@@ -110,7 +114,22 @@ export function InvoiceModal({ orderId, open, onClose }) {
             </div>
           </div>
 
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-medium uppercase tracking-wide text-muted">{t('pos.invoice.printLang')}</span>
+              <div className="flex overflow-hidden rounded-lg border border-line text-xs">
+                {['en', 'es'].map((lng) => (
+                  <button
+                    key={lng}
+                    type="button"
+                    onClick={() => setPrintLang(lng)}
+                    className={cn('px-2.5 py-1.5 font-semibold uppercase', printLang === lng ? 'bg-brand-600 text-white' : 'text-muted hover:bg-canvas')}
+                  >
+                    {lng}
+                  </button>
+                ))}
+              </div>
+            </div>
             <Button onClick={() => doPrint('thermal')}><Receipt className="h-4 w-4" /> {t('pos.invoice.printThermal')}</Button>
             <Button variant="secondary" onClick={() => doPrint('thermal58')}><Receipt className="h-4 w-4" /> {t('pos.invoice.printThermalSmall')}</Button>
             <Button variant="secondary" onClick={() => doPrint('full')}><Printer className="h-4 w-4" /> {t('pos.invoice.printFull')}</Button>

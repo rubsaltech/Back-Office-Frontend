@@ -1,16 +1,16 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, Minus, Plus, Trash2, Utensils, Wrench, Smartphone } from 'lucide-react'
+import { Search, Minus, Plus, Trash2, Utensils, Wrench, Smartphone, RotateCcw, X } from 'lucide-react'
 import { cn } from '../../../../lib/cn'
 import { money } from '../../../../lib/format'
 import { Button } from '../../../../shared/ui'
 import { Loading, ErrorState } from '../../../../shared/States'
 import {
   useGetAllCategoriesQuery, useGetProductsQuery, useGetPaymentDevicesQuery, useCreateOrderMutation,
-  useLazyLookupUnitQuery,
+  useLazyLookupUnitQuery, useExchangeOrderMutation,
 } from '../../../../store/api'
 import { apiErrorMessage } from '../../../../lib/apiError'
-import { makeLine, lineTotal, totals, toOrderPayload, isOverridden, defaultVariant } from './cart'
+import { makeLine, lineTotal, totals, toOrderPayload, isOverridden, defaultVariant, orderToLines } from './cart'
 import { DiscountModal } from './DiscountModal'
 import { CheckoutModal } from './CheckoutModal'
 import { PriceModal } from './PriceModal'
@@ -29,7 +29,7 @@ function priceLabel(p) {
 // 32-bit signed max — effectively "no page limit", so the whole catalogue loads.
 const ALL_PRODUCTS = 2147483647
 
-export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlaced, onToast, onService }) {
+export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlaced, onToast, onService, initialExchange = null }) {
   const { t } = useTranslation()
   const showSeats = Boolean(vertical?.hasSeats)
   const showTableRow = Boolean(vertical?.hasFloorTables && table)
@@ -48,6 +48,7 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
   const [variantPick, setVariantPick] = useState(null) // product whose variant is being chosen
   const [unitPick, setUnitPick] = useState(null) // { product, variant } whose IMEIs are being picked
   const [scanHit, setScanHit] = useState(null) // { unit, product, variant } found by typing/scanning an IMEI
+  const [exchangeOf, setExchangeOf] = useState(null) // original order being exchanged/returned (null = normal sale)
 
   const { data: categories = [], isLoading: catLoading } = useGetAllCategoriesQuery()
   // Load the ENTIRE product catalogue in one request (MAX_INT page size) and
@@ -55,7 +56,9 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
   const productsQ = useGetProductsQuery({ size: ALL_PRODUCTS })
   const { data: devices = [] } = useGetPaymentDevicesQuery()
   const [createOrder, { isLoading: placing }] = useCreateOrderMutation()
+  const [exchangeOrder, { isLoading: exchanging }] = useExchangeOrderMutation()
   const [lookupUnit] = useLazyLookupUnitQuery()
+  const busy = placing || exchanging
 
   const products = productsQ.data?.content ?? []
 
@@ -177,6 +180,33 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
     onToast({ type: 'error', message: t('pos.scan.noMatch', { code: q }) })
   }
 
+  // Load an order (scanned on the Replace/Give-back page) into the cart for editing.
+  const loadExchange = (order) => {
+    const { lines: xl, missing } = orderToLines(order, products)
+    if (xl.length === 0) { onToast({ type: 'error', message: t('pos.exchange.empty') }); return }
+    const num = order.originalOrderNumber ?? order.orderNumber
+    setLines(xl)
+    setExchangeOf(order)
+    setDiscount(order.discountType && Number(order.discountValue) > 0
+      ? { type: order.discountType, value: Number(order.discountValue) } : null)
+    setSearch('')
+    onToast({
+      type: missing > 0 ? 'error' : 'success',
+      message: missing > 0 ? t('pos.exchange.loadedPartial', { number: num, missing }) : t('pos.exchange.loaded', { number: num }),
+    })
+  }
+
+  // Abandon the exchange and return to a clean new sale.
+  const cancelExchange = () => { setExchangeOf(null); setLines([]); setDiscount(null) }
+
+  // Preload an order passed in from the Replace/Give-back page (once products load).
+  useEffect(() => {
+    if (initialExchange && !exchangeOf && products.length > 0) {
+      loadExchange(initialExchange)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialExchange, products.length])
+
   // Tapping a product: variant products open a picker; simple products add directly.
   const addProduct = (p) => {
     const vs = p.variants ?? []
@@ -201,9 +231,24 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
         kitchenNote, discount, lines,
         payment: checkout.payment, checkout,
       })
-      const order = await createOrder(payload).unwrap()
+      let order
+      if (exchangeOf) {
+        // Re-bill against the original order's customer so the account reconciles.
+        order = await exchangeOrder({
+          originalOrderId: exchangeOf.id,
+          ...payload,
+          customerId: exchangeOf.customerId ?? payload.customerId,
+          customerName: exchangeOf.customerName ?? payload.customerName,
+          customerPhone: exchangeOf.customerPhone ?? payload.customerPhone,
+        }).unwrap()
+      } else {
+        order = await createOrder(payload).unwrap()
+      }
       setShowCheckout(false)
-      onToast({ type: 'success', message: t('pos.toasts.placed', { number: order.orderNumber }) })
+      onToast({
+        type: 'success',
+        message: exchangeOf ? t('pos.exchange.done', { number: order.orderNumber }) : t('pos.toasts.placed', { number: order.orderNumber }),
+      })
       onPlaced(order)
     } catch (e) {
       onToast({ type: 'error', message: apiErrorMessage(e) })
@@ -232,6 +277,18 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
           </Button>
         )}
       </div>
+
+      {exchangeOf && (
+        <div className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 sm:px-6">
+          <RotateCcw className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            {t('pos.exchange.banner', { number: exchangeOf.originalOrderNumber ?? exchangeOf.orderNumber })}
+          </span>
+          <button onClick={cancelExchange} className="flex items-center gap-1 rounded-lg border border-amber-300 px-2 py-1 text-xs font-medium hover:bg-amber-100">
+            <X className="h-3.5 w-3.5" /> {t('pos.exchange.cancel')}
+          </button>
+        </div>
+      )}
 
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_180px_1fr]">
         {/* ---------------- Cart column ---------------- */}
@@ -302,8 +359,8 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
               <Button variant="secondary" size="sm" onClick={() => setShowDiscount(true)} className={cn(discount && 'border-brand-400 text-brand-700')}>{t('pos.builder.discount')}</Button>
             </div>
             <div className="px-4 pb-4">
-              <Button className="w-full" onClick={() => setShowCheckout(true)} disabled={placing || lines.length === 0}>
-                {placing ? t('common.saving') : t('pos.builder.confirmOrder')}
+              <Button className="w-full" onClick={() => setShowCheckout(true)} disabled={busy || lines.length === 0}>
+                {busy ? t('common.saving') : exchangeOf ? t('pos.exchange.confirm') : t('pos.builder.confirmOrder')}
               </Button>
             </div>
           </div>
@@ -365,7 +422,7 @@ export function OrderBuilder({ type, table, customer, vertical, onCancel, onPlac
       <DiscountModal open={showDiscount} current={discount} onClose={() => setShowDiscount(false)}
         onApply={(d) => { setDiscount(d && d.value > 0 ? d : null); setShowDiscount(false) }} />
       <CheckoutModal
-        open={showCheckout} total={t3.total} devices={devices} allowCod={type === 'DELIVERY'} busy={placing}
+        open={showCheckout} total={t3.total} devices={devices} allowCod={type === 'DELIVERY'} busy={busy}
         onClose={() => setShowCheckout(false)} onConfirm={place} onToast={onToast} />
       <PriceModal
         open={!!priceEdit} line={priceEdit} onClose={() => setPriceEdit(null)}

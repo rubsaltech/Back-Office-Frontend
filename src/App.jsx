@@ -13,6 +13,7 @@ import TagsPage from './portals/business/pages/tags/TagsPage'
 import StoresPage from './portals/business/pages/stores/StoresPage'
 import SettingsPage from './portals/business/pages/settings/SettingsPage'
 import PosPage from './portals/business/pages/pos/PosPage'
+import ReplacePage from './portals/business/pages/replace/ReplacePage'
 import LoginPage from './portals/business/auth/LoginPage'
 import SignupPage from './portals/business/auth/SignupPage'
 import VerifyEmailPage from './portals/business/auth/VerifyEmailPage'
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="stores" element={<RequirePerm perm="store.view"><StoresPage /></RequirePerm>} />
           <Route path="settings" element={<RequirePerm ownerOnly><SettingsPage /></RequirePerm>} />
           <Route path="pos" element={<RequirePerm perm="order.view"><PosPage /></RequirePerm>} />
+          <Route path="replace" element={<RequirePerm perm="order.create"><ReplacePage /></RequirePerm>} />
         </Route>
       </Route>
 

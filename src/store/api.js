@@ -312,6 +312,16 @@ export const api = createApi({
       query: (body) => ({ url: '/orders', method: 'POST', body }),
       invalidatesTags: ['Order', 'Table', 'Dashboard'],
     }),
+    // Find the active order behind a scanned receipt barcode (for exchange/return).
+    lookupOrderByReceipt: build.query({
+      query: (code) => ({ url: '/orders/lookup', params: { code } }),
+    }),
+    // Exchange/return: supersede the original and place the edited cart as a new
+    // order with the same receipt barcode. Touches stock + the customer account.
+    exchangeOrder: build.mutation({
+      query: ({ originalOrderId, ...body }) => ({ url: `/orders/${originalOrderId}/exchange`, method: 'POST', body }),
+      invalidatesTags: ['Order', 'Table', 'Dashboard', 'Inventory', 'StockUnit', 'StockMovement', 'Customer'],
+    }),
     updateOrderStatus: build.mutation({
       query: ({ id, status }) => ({ url: `/orders/${id}/status`, method: 'POST', body: { status } }),
       invalidatesTags: ['Order'],
@@ -428,6 +438,7 @@ export const {
   useUploadFileMutation,
   useGetOrdersQuery, useGetOrderQuery, useCreateOrderMutation,
   useUpdateOrderStatusMutation, useVoidOrderMutation,
+  useLazyLookupOrderByReceiptQuery, useExchangeOrderMutation,
   useGetPaymentDevicesQuery,
   useGetCustomersQuery, useGetCustomerQuery, useCreateCustomerMutation,
   useUpdateCustomerMutation, useDeleteCustomerMutation,

@@ -82,6 +82,43 @@ export function totals(lines, discount) {
   return { subtotal, taxTotal, discountTotal, total: subtotal + taxTotal - discountTotal }
 }
 
+/**
+ * Rebuild editable cart lines from a placed order (for an exchange/return).
+ * Looks each line's product + variant up in the loaded catalogue so prices,
+ * tax and serialized units are reconstructed. Each kept line preserves the price
+ * the customer was originally charged (as a per-line override). Items whose
+ * product/variant no longer exist are skipped and counted in `missing`.
+ */
+export function orderToLines(order, products) {
+  const lines = []
+  let missing = 0
+  for (const it of order?.items || []) {
+    const p = products.find((x) => x.id === it.productId)
+    const v = p?.variants?.find((x) => x.id === it.variantId) || (p ? defaultVariant(p) : null)
+    if (!p || !v) { missing++; continue }
+    const qty = it.quantity || 1
+    const net = num(it.unitPrice)
+    const taxPerUnit = qty > 0 ? num(it.taxAmount) / qty : 0
+    // Cart overridePrice is a GROSS price; the stored unitPrice is net. For an
+    // inclusive variant the original gross = net + its tax; for exclusive gross = net.
+    const grossUnit = v.taxInclusive ? round2(net + taxPerUnit) : round2(net)
+    const serialized = v.trackingType === 'SERIAL' && Array.isArray(it.unitIds) && it.unitIds.length > 0
+    const line = serialized
+      ? makeLine({
+          product: p, variant: v,
+          units: it.unitIds.map((id, i) => ({ id, serial: (it.serials || [])[i] ?? '' })),
+          seatNumber: it.seatNumber ?? null, specialInstructions: it.specialInstructions || '',
+        })
+      : makeLine({
+          product: p, variant: v, seatNumber: it.seatNumber ?? null,
+          quantity: qty, specialInstructions: it.specialInstructions || '',
+        })
+    line.overridePrice = grossUnit !== num(v.price) ? grossUnit : null
+    lines.push(line)
+  }
+  return { lines, missing }
+}
+
 /** Convert the client cart + context into the POST /orders payload. */
 export function toOrderPayload({ type, table, customer, kitchenNote, discount, lines, payment, checkout }) {
   const c = checkout || {}
